@@ -4,7 +4,7 @@ name: Bench Baseline
 on:
   workflow_dispatch:
   push:
-    branches: [dblock/bench-registration-only]
+    branches: [dblock/bored-ci-bench]
 
 permissions:
   actions: read
