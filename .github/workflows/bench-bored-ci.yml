@@ -1,0 +1,76 @@
+name: Bench Bored CI
+
+# The same MongoDB integration tests as bench-baseline.yml, from a bored-ci queue on 3 workers.
+on:
+  workflow_dispatch:
+  push:
+    branches: [dblock/bored-ci-bench]
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+
+env:
+  DO_NOT_TRACK: 1
+  NEXT_TELEMETRY_DISABLED: 1
+  NODE_OPTIONS: --max-old-space-size=4096
+  NODE_HEAP_HIGH: --max-old-space-size=8192
+
+jobs:
+  coordinator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Node setup
+        uses: ./.github/actions/setup
+
+      - uses: dblock/bored-ci/coordinator@v0
+        with:
+          workers: 3
+          list: >-
+            NODE_NO_WARNINGS=1 pnpm exec vitest list --filesOnly --project int --exclude='test/create-payload-app/**'
+            | grep -E '^test/.*int\.spec\.ts$' | sort
+
+  worker:
+    runs-on: ubuntu-latest
+    name: int-mongodb worker ${{ matrix.entry.worker }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { worker: 1 }
+          - { worker: 2 }
+          - { worker: 3 }
+    env:
+      AWS_ENDPOINT_URL: http://127.0.0.1:4566
+      AWS_ACCESS_KEY_ID: localstack
+      AWS_SECRET_ACCESS_KEY: localstack
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Node setup
+        uses: ./.github/actions/setup
+
+      - name: Configure Redis
+        run: echo "REDIS_URL=redis://127.0.0.1:6379" >> $GITHUB_ENV
+
+      - name: Start services
+        id: db
+        uses: ./.github/actions/start-services
+        with:
+          database: mongodb
+
+      - name: Integration Tests
+        uses: dblock/bored-ci/worker@v0
+        env:
+          NODE_OPTIONS: ${{ env.NODE_HEAP_HIGH }} --no-deprecation --no-experimental-strip-types
+          NODE_NO_WARNINGS: 1
+          DISABLE_LOGGING: true
+          PAYLOAD_DATABASE: mongodb
+          MONGODB_URL: ${{ steps.db.outputs.MONGODB_URL }}
+        with:
+          serve: vitest --project int --no-cache
