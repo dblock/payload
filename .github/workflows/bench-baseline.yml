@@ -1,0 +1,54 @@
+name: Bench Baseline
+
+# Integration tests against MongoDB, sharded exactly as upstream's tests-int job does.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  DO_NOT_TRACK: 1
+  NEXT_TELEMETRY_DISABLED: 1
+  NODE_OPTIONS: --max-old-space-size=4096
+  NODE_HEAP_HIGH: --max-old-space-size=8192
+
+jobs:
+  tests-int:
+    runs-on: ubuntu-latest
+    name: int-mongodb (${{ matrix.entry.shard }}/3)
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        entry:
+          - { shard: 1 }
+          - { shard: 2 }
+          - { shard: 3 }
+    env:
+      AWS_ENDPOINT_URL: http://127.0.0.1:4566
+      AWS_ACCESS_KEY_ID: localstack
+      AWS_SECRET_ACCESS_KEY: localstack
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Node setup
+        uses: ./.github/actions/setup
+
+      - name: Configure Redis
+        run: echo "REDIS_URL=redis://127.0.0.1:6379" >> $GITHUB_ENV
+
+      - name: Start services
+        id: db
+        uses: ./.github/actions/start-services
+        with:
+          database: mongodb
+
+      - name: Integration Tests
+        env:
+          NODE_OPTIONS: ${{ env.NODE_HEAP_HIGH }}
+          PAYLOAD_DATABASE: mongodb
+          MONGODB_URL: ${{ steps.db.outputs.MONGODB_URL }}
+        run: pnpm test:int --shard=${{ matrix.entry.shard }}/3 --exclude='test/create-payload-app/**'
