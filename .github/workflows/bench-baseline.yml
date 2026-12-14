@@ -3,6 +3,8 @@ name: Bench Baseline
 # Integration tests against MongoDB, sharded exactly as upstream's tests-int job does.
 on:
   workflow_dispatch:
+  push:
+    branches: [dblock/bench-registration-only]
 
 permissions:
   actions: read
