@@ -27,16 +27,13 @@ jobs:
       - name: Node setup
         uses: ./.github/actions/setup
 
-      - name: Debug list
-        run: NODE_NO_WARNINGS=1 pnpm exec vitest list --filesOnly --project int --exclude='test/create-payload-app/**' 2>&1 | head -20
-
       - uses: dblock/bored-ci/coordinator@v0
         with:
           workers: 3
           timeout: 5400
           list: >-
             NODE_NO_WARNINGS=1 pnpm exec vitest list --filesOnly --project int --exclude='test/create-payload-app/**'
-            | grep -E '^test/.*int\.spec\.ts$' | sort
+            | sed -n 's/^\[int\] //p' | grep -E '^test/.*int\.spec\.ts$' | sort
 
   worker:
     runs-on: ubuntu-latest
