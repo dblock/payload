@@ -20,21 +20,27 @@ env:
 jobs:
   coordinator:
     runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench-bored-ci]')
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Node setup
         uses: ./.github/actions/setup
 
+      - name: Debug list
+        run: NODE_NO_WARNINGS=1 pnpm exec vitest list --filesOnly --project int --exclude='test/create-payload-app/**' 2>&1 | head -20
+
       - uses: dblock/bored-ci/coordinator@v0
         with:
           workers: 3
+          timeout: 5400
           list: >-
             NODE_NO_WARNINGS=1 pnpm exec vitest list --filesOnly --project int --exclude='test/create-payload-app/**'
             | grep -E '^test/.*int\.spec\.ts$' | sort
 
   worker:
     runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bench-bored-ci]')
     name: int-mongodb worker ${{ matrix.entry.worker }}
     timeout-minutes: 45
     strategy:
@@ -74,3 +80,4 @@ jobs:
           MONGODB_URL: ${{ steps.db.outputs.MONGODB_URL }}
         with:
           serve: vitest --project int --no-cache
+          wait: 1800
